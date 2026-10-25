@@ -9,15 +9,17 @@ FX utilities for multiple currency pairs: OHLC data collection, MT4/MT5 EA setti
 | `fetch.py` | Fetch 1H OHLC data for FX pairs from Dukascopy and resample to daily bars using a New York 17:00 session close (matches MT4/MT5 broker convention), save to SQLite; optional positional `[PAIR ...]` (default: USD/JPY) |
 | `daily_range_analysis.py` | Analyze daily high/low % change from open for all pairs/dates in `fx_utils.db`; joins in event labels from `data/input/events.tsv` (by `date`); outputs TSV to `data/output/daily_range_analysis.tsv` |
 | `grid_basket_calc.py` | Calculate grid basket (Martingale) margin and unrealized P&L for USD/JPY, following the grid rules of BollingerBasket.mq5 (see the `mt5_ea` project); assumes price moved entry -> extreme -> price — requires `--entry` (level-0 price), `--price` (current price to evaluate P&L at); optional `--extreme` (furthest price reached, determines opened levels; defaults to `--price`, i.e. no retrace), `--direction` buy/sell/both, `--lot`, `--lot-multiplier`, `--grid-step-pips`, `--grid-step-multiplier`, `--max-levels`, `--leverage` (USD account) |
-| `generate_sets.py` | Generate MT5 EA `.set` files (UTF-8) by taking each `data/input/sets/<name1>/default.set` as the base template and overriding any keys present in that account's `data/input/sets/<name1>/<name2>.set`; processes every `<name1>` subdirectory and every other `.set` file within it automatically, outputs to `data/output/sets/<name2>/<name1>.set`; warns and ignores keys in the account file that don't exist in the template; for `<name1> == fade` only, overrides `BuyEntryDistancePips` for every account when USD/JPY's daily close is above the Bollinger upper band in `fx_utils.db` (pip value is a constant in the script); for `<name1> == breakout` only, overrides `SellOpenNew`=`false` when USD/JPY's last confirmed daily candle's high - close meets a minimum pip threshold (independent of `fade`'s override); other `<name1>` directories are written as-is with no override; whenever the resulting `fade/<name2>.set` or `breakout/<name2>.set` file content differs from what was previously written to that output path, posts the judgment (pips + reason, or "No override" if none of the conditions matched) to Discord via `DISCORD_WEBHOOK_URL` if set; `--history` flag skips `.set` generation and instead writes this same day-by-day judgment (date, chosen pips, reason) for every USD/JPY date in `fx_utils.db` to `data/output/generate_sets_history.tsv` (no Discord notification in this mode) |
+| `generate_sets.py` | Generate MT5 EA `.set` files (UTF-8) by taking each `data/input/sets/<name1>/default.set` as the base template and overriding any keys present in that account's `data/input/sets/<name1>/<name2>.set`; processes every `<name1>` subdirectory and every other `.set` file within it automatically, outputs to `data/output/sets/<name2>/<name1>.set`; warns and ignores keys in the account file that don't exist in the template |
+| `breakout_notify.py` | For each `[PAIR ...]` (default: USD/JPY), count how many consecutive prior daily highs the latest daily close in `fx_utils.db` is above, and how many consecutive prior daily lows it is below (using `price_history` high/low), and post it to Discord via `DISCORD_WEBHOOK_URL` if set; `--min-bars N` (default 1) sets the minimum count to report; prints to stdout and sends nothing when no break is found; `--history` flag skips the latest-bar check and writes the break counts (pair, date, close, high_bars, low_bars) for every date of each pair to `data/output/close_breakout_history.tsv` (rows below `--min-bars` omitted, no Discord notification); only breaks spanning at least `--notify-min-bars N` bars (default 5) are posted to Discord |
+| `price_alert_notify.py` | Post `--message` to Discord via `DISCORD_WEBHOOK_URL` when the latest daily close of `[PAIR]` (default: USD/JPY) in `fx_utils.db` is `>= --above` or `<= --below` (at least one required); prints to stdout and sends nothing when the condition is not met |
 
 ## Environment Variables
 
-### `generate_sets.py`
+### `breakout_notify.py`, `price_alert_notify.py`
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DISCORD_WEBHOOK_URL` | _(none)_ | Discord webhook URL; when set, notifies it with the `BuyEntryDistancePips` judgment whenever one of the override conditions matches (not used with `--history`) |
+| `DISCORD_WEBHOOK_URL` | _(none)_ | Discord webhook URL; when set, used for notifications |
 
 ## Directory Structure
 
@@ -28,7 +30,7 @@ data/
   input/sets/<name1>/default.set      # Base .set template (all keys/defaults) used by generate_sets.py
   input/sets/<name1>/<name2>.set      # Per-account overrides; used by generate_sets.py (any key in default.set)
   output/sets/<name2>/<name1>.set     # .set files from generate_sets.py
-  output/generate_sets_history.tsv    # Daily entry-distance judgment history from generate_sets.py --history
+  output/close_breakout_history.tsv   # Daily close-break history from breakout_notify.py --history
   output/daily_range_analysis.tsv     # Daily range analysis output
 ```
 

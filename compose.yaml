@@ -1,7 +1,7 @@
 services:
   dev:
     # docker compose run --rm dev daily_range_analysis.py
-    # docker compose run --rm dev grid_basket_calc.py --entry 150.00 --price 149.00 --direction buy
+    # docker compose run --rm dev grid_basket_calc.py --entry 158.490 --price 155.00 --direction buy --lot 0.04 --max-levels 8
     image: ${REGISTRY}/fx-utils:dev
     build:
       context: ./app
