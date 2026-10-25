@@ -9,7 +9,7 @@ import logging
 import math
 import os
 import sqlite3
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import dukascopy_python
@@ -74,6 +74,16 @@ def resample_to_daily(hourly: pd.DataFrame) -> pd.DataFrame:
     return daily
 
 
+def drop_unconfirmed(daily: pd.DataFrame) -> pd.DataFrame:
+    """Drop sessions whose NY 17:00 close has not yet been reached."""
+    now_ny = datetime.now(NY_TZ)
+    confirmed = [
+        datetime.combine(d, time(SESSION_CLOSE_HOUR), tzinfo=NY_TZ) <= now_ny
+        for d in daily.index
+    ]
+    return daily[confirmed]
+
+
 def truncate(value: float, decimals: int) -> float:
     factor = 10 ** decimals
     return math.floor(value * factor) / factor
@@ -132,7 +142,10 @@ def main() -> None:
             if hourly.empty:
                 print("  No data returned")
                 continue
-            data = resample_to_daily(hourly)
+            data = drop_unconfirmed(resample_to_daily(hourly))
+            if data.empty:
+                print("  No confirmed daily bars")
+                continue
             print(f"  {len(data)} records: {data.index[0]} to {data.index[-1]}")
             save_to_sqlite(pair, data, conn)
 
