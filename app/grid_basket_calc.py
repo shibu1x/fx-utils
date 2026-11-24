@@ -61,8 +61,13 @@ def calc_pnl(entry: float, price: float, lot: float, direction: str) -> float:
     return diff * lot * CONTRACT_SIZE / price
 
 
+def calc_tp_price(avg_price: float, direction: str, tp_pips: float) -> float:
+    """Price at which the volume-weighted avg profit reaches tp_pips."""
+    return avg_price + tp_pips * PIP if direction == "buy" else avg_price - tp_pips * PIP
+
+
 def print_report(direction: str, entry: float, extreme: float, price: float,
-                  positions: list[dict[str, float]], leverage: int) -> float:
+                  positions: list[dict[str, float]], leverage: int, tp_pips: float) -> float:
     total_lot = sum(p["lot"] for p in positions)
     total_margin = sum(calc_margin(p["lot"], leverage) for p in positions)
     total_pnl_extreme = sum(calc_pnl(p["price"], extreme, p["lot"], direction) for p in positions)
@@ -78,6 +83,10 @@ def print_report(direction: str, entry: float, extreme: float, price: float,
     print(f"Total margin       : {total_margin:,.2f} USD")
     print(f"Total P&L @extreme : {total_pnl_extreme:,.2f} USD")
     print(f"Total P&L @price   : {total_pnl:,.2f} USD")
+    if tp_pips > 0:
+        tp_price = calc_tp_price(avg_price, direction, tp_pips)
+        tp_pnl = sum(calc_pnl(p["price"], tp_price, p["lot"], direction) for p in positions)
+        print(f"Take profit price  : {tp_price:.3f} (avg {tp_pips:g} pips, P&L {tp_pnl:,.2f} USD)")
 
     print(f"\n{'Lvl':>3}  {'Entry':>8}  {'Lot':>6}  {'Pips':>7}  {'Margin (USD)':>14}  {'P&L@extreme (USD)':>18}  {'P&L@price (USD)':>16}")
     print("-" * 97)
@@ -111,11 +120,16 @@ def main() -> None:
     parser.add_argument("--grid-step-pips", type=float, default=10, help="Grid step (pips, default: 10)")
     parser.add_argument("--grid-step-multiplier", type=float, default=1.2, help="Grid step multiplier per level (default: 1.2)")
     parser.add_argument("--max-levels", type=int, default=10, help="Max grid levels (0 = unlimited, default: 10)")
+    parser.add_argument("--take-profit-pips", type=float, default=100,
+                         help="Basket take profit (pips from volume-weighted avg price, "
+                              "0 = don't show, default: 100)")
     parser.add_argument("--leverage", type=int, default=1000, help="Leverage (default: 1000)")
     args = parser.parse_args()
 
     if args.max_levels < 0:
         parser.error("--max-levels must be non-negative")
+    if args.take_profit_pips < 0:
+        parser.error("--take-profit-pips must be non-negative")
 
     extreme = args.extreme if args.extreme is not None else args.price
 
@@ -124,7 +138,7 @@ def main() -> None:
     for direction in directions:
         positions = build_positions(args.entry, extreme, direction, args.lot, args.lot_multiplier,
                                      args.grid_step_pips, args.grid_step_multiplier, args.max_levels)
-        grand_total += print_report(direction, args.entry, extreme, args.price, positions, args.leverage)
+        grand_total += print_report(direction, args.entry, extreme, args.price, positions, args.leverage, args.take_profit_pips)
 
     if len(directions) > 1:
         print(f"\n=== Combined Total P&L: {grand_total:,.2f} USD ===")
