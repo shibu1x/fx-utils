@@ -10,6 +10,12 @@ tasks:
       - ssh ${DEPLOY_HOST} "docker pull ${REGISTRY}/${APP_NAME}:latest"
       - say -v Samantha "The Docker build is complete."
 
+  build-dev:
+    cmds:
+      - task: arm
+      - docker buildx imagetools create -t ${REGISTRY}/${APP_NAME}:latest ${REGISTRY}/${APP_NAME}:arm
+      - say -v Samantha "The Docker build is complete."
+
   amd:
     internal: true
     silent: true
